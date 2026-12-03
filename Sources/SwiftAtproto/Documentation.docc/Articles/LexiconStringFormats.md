@@ -65,13 +65,11 @@ fragment.
 Space URIs are written `at:space/{spaceDid}/{spaceType}/{skey}`, with an optional
 `/{authorDid}/{collection}/{rkey}` naming a record in the space. Before the
 November 24, 2026 Spaces alpha they were written
-`at://{spaceDid}/space/{spaceType}/{skey}`. Strict parsing rejects that legacy
-form. Lenient parsing of ``SpaceRef`` and ``ATURI`` accepts it, so that record
-values written during the alpha still read, and rewrites it to the current form,
-which becomes `rawValue`. Hosts send and accept only the current form, so read
-stored or embedded values leniently before comparing them with what a host sends,
-and write only the current form. Support for the legacy form is temporary and
-goes away before the beta, as it does upstream.
+`at://{spaceDid}/space/{spaceType}/{skey}`. ``SpaceRef`` and ``ATURI`` reject
+that form in both modes, because hosts neither send nor accept it since the
+beta. A record value stored in that form during the alpha still decodes, as a
+``FormatString`` keeps the wire string, but both ``FormatString/typed`` and
+``FormatString/typedLenient`` return `nil` for it.
 
 ## Validation is about shape
 

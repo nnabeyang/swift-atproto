@@ -232,9 +232,9 @@ struct SpaceTokenIntrospectionTests {
     }
   }
 
-  @Test func rejectsASubjectInTheLegacyForm() {
-    // Hosts compare token subjects exactly and mint only the current form, so a token naming the
-    // space in the pre-November 24 form is not read leniently.
+  @Test func rejectsASubjectInThePreAlphaForm() {
+    // Hosts mint only the current form, so a token naming the space in the pre-November 24 form
+    // is rejected.
     let payload = Self.credentialPayload(
       replacing: "sub", with: "at://\(Self.spaceDID)/space/com.example.forum/self")
     #expect(throws: LexiconStringFormatError.self) {
