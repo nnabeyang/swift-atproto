@@ -57,7 +57,7 @@ struct ATURISpaceTests {
     "at:space/not a did/com.example.group/default",
     // an empty authority
     "at:space//com.example.group/default",
-    // the legacy form is rejected in strict mode
+    // the pre-alpha form is not a space URI
     "at://did:plc:asdf123/space/com.example.group/default",
     "at://did:plc:asdf123/space/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123",
     // fragments follow the same JSON Pointer rules as on a public URI
@@ -242,38 +242,16 @@ struct ATURISpaceTests {
     #expect(throws: (any Error).self) { try ATURI(string: wire, strict: false) }
   }
 
-  // MARK: the legacy form
+  // MARK: the pre-alpha form
 
-  // Record values written during the alpha may embed the legacy form. Lenient parsing reads it and
-  // spells it in the current form, so a stored value compares equal to what hosts now send.
+  // Hosts neither send nor accept the pre-alpha form since the beta, so lenient parsing does not
+  // read it as a space URI either. Read as a public URI, its `space` segment is not an NSID.
   @Test(arguments: [
-    (
-      "at://did:plc:asdf123/space/com.example.group/default",
-      "at:space/did:plc:asdf123/com.example.group/default"
-    ),
-    (
-      "at://did:plc:asdf123/space/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123",
-      "at:space/did:plc:asdf123/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123"
-    ),
-    (
-      "at://did:plc:asdf123/space/com.example.group/default#/frag",
-      "at:space/did:plc:asdf123/com.example.group/default#/frag"
-    ),
+    "at://did:plc:asdf123/space/com.example.group/default",
+    "at://did:plc:asdf123/space/com.example.group/default/did:plc:user1/com.atproto.feed.post/abc123",
+    "at://did:plc:asdf123/space/com.example.group/default#/frag",
   ])
-  func lenientReadsTheLegacyFormAsTheCurrentOne(_ legacy: String, _ current: String) throws {
-    #expect(throws: (any Error).self) { try ATURI(string: legacy, strict: true) }
-    let uri = try ATURI(string: legacy, strict: false)
-    #expect(uri.rawValue == current)
-    #expect(uri.isSpace)
-    #expect(uri.spaceDid?.rawValue == "did:plc:asdf123")
-    #expect(uri.spaceRef?.rawValue == "at:space/did:plc:asdf123/com.example.group/default")
-    #expect(uri == (try ATURI(string: current, strict: false)))
-  }
-
-  // Only a `space` segment directly after the authority marks the legacy form.
-  @Test func aPublicURIIsNotReadAsLegacy() throws {
-    let uri = try ATURI(string: Self.publicURI, strict: false)
-    #expect(uri.rawValue == Self.publicURI)
-    #expect(!uri.isSpace)
+  func lenientRejectsThePreAlphaForm(_ wire: String) {
+    #expect(throws: LexiconStringFormatError.self) { try ATURI(string: wire, strict: false) }
   }
 }

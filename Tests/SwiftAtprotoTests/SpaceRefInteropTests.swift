@@ -37,7 +37,7 @@ struct SpaceRefInteropTests {
     "at:Space/\(did)/com.example.forum/self",
     // A public AT URI is not a space ref.
     "at://\(did)/com.example.forum/self",
-    // The legacy form is rejected in strict mode.
+    // The pre-alpha form is not a space ref.
     "at://\(did)/space/com.example.forum/self",
     // Too few segments.
     "at:space/\(did)/com.example.forum",
@@ -93,28 +93,13 @@ struct SpaceRefInteropTests {
     #expect(ref.skey.rawValue == "self")
   }
 
-  @Test func lenientModeReadsTheLegacyFormAsTheCurrentOne() throws {
-    let legacy = "at://\(Self.did)/space/com.example.forum/self"
-    let ref = try SpaceRef(string: legacy, strict: false)
-    #expect(ref.rawValue == "at:space/\(Self.did)/com.example.forum/self")
-    #expect(ref.spaceDid.rawValue == Self.did)
-    #expect(ref.spaceType.rawValue == "com.example.forum")
-    #expect(ref.skey.rawValue == "self")
-    // The same space reads equal in either form.
-    #expect(ref == (try SpaceRef(string: "at:space/\(Self.did)/com.example.forum/self")))
-  }
-
+  // Hosts neither send nor accept the pre-alpha form since the beta, so lenient parsing does not
+  // read it either.
   @Test(arguments: [
-    // A legacy record URI is not a space ref.
+    "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/space/com.example.forum/self",
     "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/space/com.example.forum/self/did:plc:ewvi7nxzyoun6zhxrhs64oiz/com.example.post/3jzfcijpj2z2a",
-    // A handle authority stays invalid after the rewrite.
-    "at://alice.example.com/space/com.example.forum/self",
-    // Too few segments.
-    "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/space/com.example.forum",
-    "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/space/",
-    "at:///space/com.example.forum/self",
   ])
-  func lenientModeStillRejectsAMalformedLegacyRef(_ wire: String) {
+  func lenientModeRejectsThePreAlphaForm(_ wire: String) {
     #expect(throws: LexiconStringFormatError.self) { try SpaceRef(string: wire, strict: false) }
   }
 

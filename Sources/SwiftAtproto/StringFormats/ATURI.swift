@@ -23,11 +23,10 @@ import Foundation
 /// ``rkey`` / ``authorDid`` name the record either way, so a caller reading a record out of an
 /// `at-uri` field does not need to know which form it holds.
 ///
-/// Before the November 24, 2026 Spaces alpha, a space URI was written
-/// `at://{spaceDid}/space/{spaceType}/{skey}[...]`. Strict parsing rejects that legacy form. Lenient
-/// parsing (`strict: false`) accepts it, for record values written during the alpha, and rewrites
-/// it to the current form, which becomes ``rawValue``. That support is temporary and goes away
-/// before the beta, as it does upstream.
+/// Space URIs written before the November 24, 2026 Spaces alpha took the form
+/// `at://{spaceDid}/space/{spaceType}/{skey}[...]`. That form is rejected in either mode: hosts
+/// neither send nor accept it since the beta, and read as a public URI its `space` segment is not
+/// a collection NSID.
 ///
 /// The general AT URI syntax (arbitrary multi-segment paths, query strings) is still NOT supported.
 /// A parse mode for the lenient variant (relaxed record key, trailing slash, query) is available
@@ -37,8 +36,7 @@ import Foundation
 /// DID / Handle / NSID / RecordKey / AtIdentifier component validators live in their dedicated
 /// identifier-type files. Only the JSON Pointer fragment validator remains here.
 public struct ATURI: LexiconStringFormat {
-  /// The wire string, kept verbatim, except that a legacy space URI read leniently is rewritten to
-  /// the current `at:space/` form.
+  /// The original wire string, kept verbatim (no normalization).
   public let rawValue: String
   /// Required authority: a DID or a handle, dispatched via `AtIdentifier`. Always a DID on a
   /// space URI.
@@ -71,12 +69,10 @@ public struct ATURI: LexiconStringFormat {
   }
 
   public init(string: String, strict: Bool) throws {
-    guard let normalized = SpaceRef.currentForm(of: string, strict: strict),
-      let parts = ATURI.parse(normalized, strict: strict)
-    else {
+    guard let parts = ATURI.parse(string, strict: strict) else {
       throw LexiconStringFormatError.invalid(format: "at-uri", value: string)
     }
-    rawValue = normalized
+    rawValue = string
     // `ATURI.parse` runs each component through its identifier-type validator
     // (`AtIdentifier.isValid` / `DID.isValid` / `NSID.isValid` / `RecordKey.isValid`) before
     // returning, so the typed inits below cannot throw in practice — the force-tries document

@@ -18,13 +18,11 @@ import Foundation
 /// view. Going the other way is supported: ``ATURI/spaceRef`` yields the space a URI belongs to,
 /// whether it names the space itself or a record within it.
 ///
-/// Before the November 24, 2026 Spaces alpha, a space ref was written
-/// `at://{spaceDid}/space/{spaceType}/{skey}`. Strict parsing rejects that legacy form. Lenient
-/// parsing accepts it and rewrites it to the current form, which becomes ``rawValue``. That
-/// support is temporary and goes away before the beta, as it does upstream.
+/// Space refs written before the November 24, 2026 Spaces alpha took the form
+/// `at://{spaceDid}/space/{spaceType}/{skey}`. That form is rejected in either mode, because hosts
+/// neither send nor accept it since the beta.
 public struct SpaceRef: LexiconStringFormat {
-  /// The wire string, kept verbatim, except that a legacy space ref read leniently is rewritten to
-  /// the current `at:space/` form.
+  /// The original wire string, kept verbatim (no normalization).
   public let rawValue: String
   /// The authority that owns the space. Always a DID.
   public let spaceDid: DID
@@ -37,17 +35,14 @@ public struct SpaceRef: LexiconStringFormat {
     try self.init(string: string, strict: true)
   }
 
-  /// When `strict == false`, ``skey`` relaxes to the same structural admission ``RecordKey`` uses
-  /// in its own lenient mode, and the legacy `at://{spaceDid}/space/...` form is accepted and
-  /// rewritten to the current one. The authority and the space type are validated either way,
-  /// matching where the space URI grammar places each check.
+  /// When `strict == false`, only ``skey`` relaxes, to the same structural admission
+  /// ``RecordKey`` uses in its own lenient mode. The authority and the space type are validated
+  /// either way, matching where the space URI grammar places each check.
   public init(string: String, strict: Bool) throws {
-    guard let normalized = SpaceRef.currentForm(of: string, strict: strict),
-      let parts = SpaceRef.parse(normalized, strict: strict)
-    else {
+    guard let parts = SpaceRef.parse(string, strict: strict) else {
       throw LexiconStringFormatError.invalid(format: "space-ref", value: string)
     }
-    rawValue = normalized
+    rawValue = string
     // `SpaceRef.parse` has already run each component through its identifier-type validator, so
     // the typed inits below cannot throw in practice — the force-tries document that invariant.
     spaceDid = try! DID(string: String(parts.spaceDid))
@@ -75,26 +70,6 @@ extension SpaceRef: CustomStringConvertible {
 extension SpaceRef {
   /// The prefix that distinguishes a space URI from a public AT URI, which starts with `at://`.
   public static let uriPrefix = "at:space/"
-
-  /// The path segment that followed the authority in the legacy `at://{spaceDid}/space/...` form.
-  private static let legacyMarker = "/space/"
-
-  /// Returns `input` in the current form: unchanged unless it is a legacy space URI, which strict
-  /// parsing rejects (nil) and lenient parsing rewrites to `at:space/{spaceDid}/...`, as upstream's
-  /// `fromLegacySpaceUri` does. A legacy URI is one whose first path segment after an `at://`
-  /// authority is `space` followed by a slash. The rewritten string still goes through the full
-  /// parser, so a handle authority or a wrong length is rejected there.
-  static func currentForm(of input: String, strict: Bool) -> String? {
-    guard input.hasPrefix("at://") else { return input }
-    let afterScheme = input.dropFirst(5)
-    guard let authorityEnd = afterScheme.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }),
-      afterScheme[authorityEnd...].hasPrefix(legacyMarker)
-    else { return input }
-    let authority = afterScheme[..<authorityEnd]
-    guard !authority.isEmpty, !strict else { return nil }
-    let rest = afterScheme[authorityEnd...].dropFirst(legacyMarker.count)
-    return "\(uriPrefix)\(authority)/\(rest)"
-  }
 
   private struct Parts {
     var spaceDid: Substring
