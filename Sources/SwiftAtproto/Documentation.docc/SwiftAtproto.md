@@ -34,6 +34,10 @@ let posts = try await client.call(
 - ``XRPCRequest``
 - ``ATProtoRecord``
 
+### Migration
+
+- <doc:MigratingTo0_47>
+
 ### Requests and responses
 
 - ``XRPCQuery``
