@@ -34,6 +34,10 @@ let posts = try await client.call(
 - ``XRPCRequest``
 - ``ATProtoRecord``
 
+### Migration
+
+- <doc:MigratingTo0_47>
+
 ### Requests and responses
 
 - ``XRPCQuery``
@@ -41,6 +45,14 @@ let posts = try await client.call(
 - ``XRPCInputQuery``
 - ``XRPCProcedure``
 - ``XRPCRequestComponents``
+- ``XRPCResponseComponents``
+- ``XRPCStreamingResponseComponents``
+- ``XRPCBody``
+- ``XRPCStreamingCallable``
+- ``XRPCBinaryResponseRequest``
+- ``XRPCRequestDestination``
+- ``XRPCRequestAuthorizer``
+- ``XRPCCredential``
 - ``XRPCBlobUpload``
 - ``EmptyResponse``
 - ``Parameters``
@@ -63,6 +75,7 @@ let posts = try await client.call(
 - ``ATURI``
 - ``TID``
 - ``RecordKey``
+- ``SpaceRef``
 - ``URI``
 - ``Language``
 - ``AtprotoDatetimeFormatStyle``
@@ -77,13 +90,34 @@ let posts = try await client.call(
 - ``RpcScope``
 - ``RepoScope``
 - ``BlobScope``
+- ``SpaceScope``
+- ``SpaceScopeOperation``
+- ``SpaceScopeRequirement``
 - ``IncludeScope``
 - ``LexPermission``
+- ``LexPermissionValue``
 - ``LexPermissionSet``
 - ``LexPermissionAction``
 - ``LexPermissionResource``
 - ``RepoWriteOperationDescribing``
 - ``RepoWriteRequirement``
+
+### Space type declarations
+
+- ``LexSpace``
+- ``LexRecordKeyType``
+
+### Permissioned repository sync descriptors
+
+- ``PermissionedRepoCommitDescribing``
+- ``PermissionedRepoOperationDescribing``
+
+### Space credentials
+
+- <doc:SpaceCredentials>
+- ``UnverifiedSpaceCredential``
+- ``UnverifiedSpaceDelegationToken``
+- ``UnverifiedClientAttestation``
 
 ### Event streams
 
@@ -110,10 +144,13 @@ let posts = try await client.call(
 
 ### Identity documents
 
+- <doc:SpaceAuthorities>
 - ``DIDDocument``
 - ``DocService``
 - ``DocVerificationMethod``
 - ``DIDHandleResolver``
+- ``DIDDocumentResolver``
+- ``ServiceIdentifier``
 
 ### Errors
 
@@ -122,4 +159,5 @@ let posts = try await client.call(
 - ``LexiconConstraintError``
 - ``LexiconStringFormatError``
 - ``OAuthScopeError``
+- ``SpaceTokenError``
 - ``XRPCSubscriptionStreamError``

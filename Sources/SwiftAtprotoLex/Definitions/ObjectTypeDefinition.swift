@@ -84,11 +84,20 @@ struct ObjectTypeDefinition: Encodable, DecodableWithConfiguration, SwiftCodeGen
     let repoWriteActions = Self.repoWriteActions(nsid: ts.id, inputName: name)
     let isRepoApplyWritesInput =
       ts.id == "com.atproto.repo.applyWrites" && name.hasSuffix("_Input")
+    let permissionedRepoDescriptor = permissionedRepoDescriptor(ts: ts)
     let inheritedNames: [String] = {
       if ts.isRecord { return [Lex.runtime("ATProtoRecord")] }
       var names = ["Codable", "Hashable", "Sendable", ValidationDecl.protocolName]
       if repoWriteActions != nil || isRepoApplyWritesInput {
         names.append(Lex.runtime("RepoWriteOperationDescribing"))
+      }
+      switch permissionedRepoDescriptor {
+      case .commit:
+        names.append(Lex.runtime("PermissionedRepoCommitDescribing"))
+      case .operation:
+        names.append(Lex.runtime("PermissionedRepoOperationDescribing"))
+      case nil:
+        break
       }
       return names
     }()
@@ -206,6 +215,46 @@ struct ObjectTypeDefinition: Encodable, DecodableWithConfiguration, SwiftCodeGen
       } else if isRepoApplyWritesInput {
         Self.applyWritesRequirementsAccessor()
           .with(\.leadingTrivia, .newlines(2))
+      }
+      if case .commit? = permissionedRepoDescriptor {
+        Self.forwardingAccessor(
+          name: "permissionedRepoCommitVersion", type: Lex.typeSyntax("Swift.Int"),
+          source: "ver"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoCommitRepo", type: Self.formatStringType("DID"),
+          source: "repo"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoCommitSpace", type: Self.formatStringType("SpaceRef"),
+          source: "space"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoCommitRevision", type: Self.formatStringType("TID"),
+          source: "rev"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoCommitData", type: Lex.typeSyntax("Foundation.Data"),
+          source: "data"
+        ).with(\.leadingTrivia, .newlines(2))
+      }
+      if case .operation? = permissionedRepoDescriptor {
+        Self.forwardingAccessor(
+          name: "permissionedRepoOperationCollection", type: Self.formatStringType("NSID"),
+          source: "collection"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoOperationRecordKey",
+          type: Self.formatStringType("RecordKey"), source: "rkey"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoOperationCID",
+          type: Self.formatStringType("LexLink", optional: true), source: "cid"
+        ).with(\.leadingTrivia, .newlines(2))
+        Self.forwardingAccessor(
+          name: "permissionedRepoOperationPreviousCID",
+          type: Self.formatStringType("LexLink", optional: true), source: "prev"
+        ).with(\.leadingTrivia, .newlines(2))
       }
       if !enumCaseIsEmpty {
         EnumDeclSyntax(
@@ -998,6 +1047,74 @@ struct ObjectTypeDefinition: Encodable, DecodableWithConfiguration, SwiftCodeGen
     case "com.atproto.repo.deleteRecord": return ["delete"]
     default: return nil
     }
+  }
+
+  private enum PermissionedRepoDescriptor {
+    case commit
+    case operation
+  }
+
+  private func permissionedRepoDescriptor(ts: TypeSchema) -> PermissionedRepoDescriptor? {
+    let required = Set(required ?? [])
+    if ts.id == "com.atproto.space.defs", ts.defName == "commit",
+      required.isSuperset(of: ["ver", "repo", "space", "rev", "data"]),
+      isInteger("ver"), isString("repo", format: "did"),
+      isString("space", format: "space-ref"), isString("rev", format: "tid"),
+      isBytes("data")
+    {
+      return .commit
+    }
+    let nullable = Set(nullable ?? [])
+    if ts.id == "com.atproto.space.listRepoOps", ts.defName == "opEntry",
+      required.isSuperset(of: ["collection", "rkey", "cid", "prev"]),
+      nullable.isSuperset(of: ["cid", "prev"]),
+      isString("collection", format: "nsid"),
+      isString("rkey", format: "record-key"),
+      isString("cid", format: "cid"), isString("prev", format: "cid")
+    {
+      return .operation
+    }
+    return nil
+  }
+
+  private func isInteger(_ property: String) -> Bool {
+    guard case .integer = properties[property] else { return false }
+    return true
+  }
+
+  private func isBytes(_ property: String) -> Bool {
+    guard case .bytes = properties[property] else { return false }
+    return true
+  }
+
+  private func isString(_ property: String, format: String) -> Bool {
+    guard case .string(let definition) = properties[property] else { return false }
+    return definition.format?.rawValue == format
+  }
+
+  private static func formatStringType(_ wrappedName: String, optional: Bool = false)
+    -> TypeSyntax
+  {
+    let type = Lex.typeSyntax("\(Lex.runtime("FormatString"))<\(Lex.runtime(wrappedName))>")
+    return optional ? TypeSyntax(OptionalTypeSyntax(wrappedType: type)) : type
+  }
+
+  private static func forwardingAccessor(
+    name: String, type: TypeSyntax, source: String
+  ) -> VariableDeclSyntax {
+    VariableDeclSyntax(
+      modifiers: [DeclModifierSyntax(name: .keyword(.public))],
+      bindingSpecifier: .keyword(.var),
+      bindings: [
+        PatternBindingSyntax(
+          pattern: IdentifierPatternSyntax(identifier: .identifier(name)),
+          typeAnnotation: TypeAnnotationSyntax(type: type),
+          accessorBlock: AccessorBlockSyntax(
+            accessors: .getter(
+              CodeBlockItemListSyntax {
+                DeclReferenceExprSyntax(baseName: .identifier(source))
+              })))
+      ])
   }
 
   private static func repoWriteRequirementsAccessor(actionRaws: [String]) -> VariableDeclSyntax {

@@ -29,6 +29,22 @@ key.publicKey.did                                                   // "did:key:
 - ``PrivateKey``
 - ``PublicKey``
 
+### Credentials
+
+- <doc:ClientAttestations>
+- ``ClientAttestation``
+- <doc:DPoPProofs>
+- ``DPoPProof``
+- <doc:SpaceRequestSignatures>
+- ``SpaceRequestSignature``
+- ``SpaceKeyEncapsulation``
+- ``SpaceMAC``
+- ``SpaceMACProfile``
+- ``SpaceMACResponse``
+- ``SpaceMACCommitField``
+- ``SpaceMACRecordField``
+- ``SpaceMACRequest``
+
 ### Identifiers
 
 - ``DID``
@@ -42,4 +58,7 @@ key.publicKey.did                                                   // "did:key:
 
 ### Errors
 
+- ``DPoPProofError``
+- ``SpaceRequestSignatureError``
+- ``SpaceMACError``
 - ``VarintError``

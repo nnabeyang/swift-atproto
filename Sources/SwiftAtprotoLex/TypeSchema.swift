@@ -130,6 +130,8 @@ final class Schema: Encodable, Decodable, Sendable {
         out[name] = ts
       case .permissionSet:
         out[name] = ts
+      case .space:
+        out[name] = ts
       default:
         break
       }
@@ -405,6 +407,16 @@ final class TypeSchema: Encodable, DecodableWithConfiguration, Sendable {
         })
   }
 
+  func writeStreamingProcedure(def: ProcedureTypeDefinition, typeName: String, defMap: ExtDefMap, prefix: String) -> DeclSyntaxProtocol {
+    streamingFunction(
+      def: def,
+      typeName: typeName,
+      defMap: defMap,
+      prefix: prefix,
+      input: def.input == nil ? ExprSyntax(NilLiteralExprSyntax()) : ExprSyntax(DeclReferenceExprSyntax(baseName: .identifier("input")))
+    )
+  }
+
   func writeQuery(leadingTrivia: Trivia? = nil, def: QueryTypeDefinition, typeName: String, defMap: ExtDefMap, prefix: String, protocolRequirement: Bool) -> DeclSyntaxProtocol {
     let prefixIdentifiers = Lex.enumIdentifiersFor(prefix: prefix)
     let docTrivia: Trivia? = def.description.map { Trivia(pieces: [.docLineComment("/// \($0)"), .newlines(1)]) }
@@ -484,6 +496,83 @@ final class TypeSchema: Encodable, DecodableWithConfiguration, Sendable {
     )
   }
 
+  func writeStreamingQuery(def: QueryTypeDefinition, typeName: String, defMap: ExtDefMap, prefix: String) -> DeclSyntaxProtocol {
+    let prefixIdentifiers = Lex.enumIdentifiersFor(prefix: prefix)
+    let callee: ExprSyntax =
+      def.paramsHaveConstraints(ts: self, defMap: defMap)
+      ? ExprSyntax(MemberAccessExprSyntax(parts: prefixIdentifiers + [.identifier(typeName), .identifier("Input"), .identifier("Query"), .identifier("make")]))
+      : ExprSyntax(MemberAccessExprSyntax(period: .periodToken(), declName: DeclReferenceExprSyntax(baseName: .keyword(.`init`))))
+    let call = FunctionCallExprSyntax(callee: callee) {
+      if let properties = def.parameters?.sortedProperties {
+        for (name, _) in properties {
+          LabeledExprSyntax(label: .lexArgumentLabel(name), colon: .colonToken(), expression: DeclReferenceExprSyntax(baseName: .lexIdentifier(name)))
+        }
+      }
+    }
+    return streamingFunction(
+      def: def,
+      typeName: typeName,
+      defMap: defMap,
+      prefix: prefix,
+      input: def.paramsHaveConstraints(ts: self, defMap: defMap) ? ExprSyntax(TryExprSyntax(expression: call)) : ExprSyntax(call)
+    )
+  }
+
+  private func streamingFunction(
+    def: any HTTPAPITypeDefinition,
+    typeName: String,
+    defMap: ExtDefMap,
+    prefix: String,
+    input: ExprSyntax
+  ) -> FunctionDeclSyntax {
+    let prefixIdentifiers = Lex.enumIdentifiersFor(prefix: prefix)
+    return FunctionDeclSyntax(
+      leadingTrivia: .newlines(2),
+      modifiers: [DeclModifierSyntax(name: .keyword(.public))],
+      name: .identifier("\(typeName)Streaming"),
+      signature: FunctionSignatureSyntax(
+        parameterClause: FunctionParameterClauseSyntax {
+          def.rpcArguments(ts: self, fname: typeName, defMap: defMap, prefix: prefix, protocolRequirement: false)
+        },
+        effectSpecifiers: FunctionEffectSpecifiersSyntax(
+          asyncSpecifier: .keyword(.async),
+          throwsClause: ThrowsClauseSyntax(throwsSpecifier: .keyword(.throws))
+        ),
+        returnClause: ReturnClauseSyntax(type: Lex.typeSyntax(Lex.runtime("XRPCStreamingResponseComponents")))
+      ),
+      genericWhereClause: GenericWhereClauseSyntax(
+        requirements: GenericRequirementListSyntax([
+          GenericRequirementSyntax(
+            requirement: .conformanceRequirement(
+              ConformanceRequirementSyntax(
+                leftType: IdentifierTypeSyntax(name: .keyword(.Self)),
+                colon: .colonToken(),
+                rightType: Lex.typeSyntax(Lex.runtime("XRPCStreamingCallable"))
+              )))
+        ])
+      )
+    ) {
+      TryExprSyntax(
+        leadingTrivia: .newline,
+        expression: AwaitExprSyntax(
+          awaitKeyword: .keyword(.await),
+          expression: FunctionCallExprSyntax(callee: DeclReferenceExprSyntax(baseName: .identifier("callStreaming"))) {
+            LabeledExprSyntax(expression: MemberAccessExprSyntax(parts: prefixIdentifiers + [.identifier(typeName), .keyword(.self)]))
+            LabeledExprSyntax(label: .identifier("input"), colon: .colonToken(), expression: input)
+          }
+        )
+      )
+    }
+  }
+
+  var hasBinaryOutput: Bool {
+    switch type {
+    case .procedure(let def): def.output?.isBinary == true
+    case .query(let def): def.output?.isBinary == true
+    default: false
+    }
+  }
+
   func typeIdentifier(name: String, property: FieldTypeDefinition, defMap: ExtDefMap, key: String, isRequired: Bool, dropPrefix: Bool = true) -> TypeSyntax {
     let type: TypeSyntax
     if case .string(let def) = property, def.enum != nil || def.knownValues != nil {
@@ -520,6 +609,8 @@ final class TypeSchema: Encodable, DecodableWithConfiguration, Sendable {
     case .subscription(let def):
       def.generateDeclaration(leadingTrivia: leadingTrivia, ts: self, name: name, type: typeName, defMap: defMap, generate: generate)
     case .permissionSet(let def):
+      def.generateDeclaration(leadingTrivia: leadingTrivia, ts: self, name: name, type: typeName, defMap: defMap, generate: generate)
+    case .space(let def):
       def.generateDeclaration(leadingTrivia: leadingTrivia, ts: self, name: name, type: typeName, defMap: defMap, generate: generate)
     default:
       fatalError()
@@ -564,6 +655,7 @@ enum FieldType: String, Codable {
   case subscription
   case record
   case permissionSet = "permission-set"
+  case space
 }
 
 enum AtpType {
@@ -607,6 +699,7 @@ struct StringFormat: Codable, RawRepresentable {
   static let language: Self = .init("language")
   static let tid: Self = .init("tid")
   static let recordKey: Self = .init("record-key")
+  static let spaceRef: Self = .init("space-ref")
 
   /// The type that `FormatString` projects this format to, qualified with its
   /// module: `Date` belongs to Foundation and the others to the runtime.
@@ -625,6 +718,7 @@ struct StringFormat: Codable, RawRepresentable {
     case "tid": Lex.runtime("TID")
     case "record-key": Lex.runtime("RecordKey")
     case "at-identifier": Lex.runtime("AtIdentifier")
+    case "space-ref": Lex.runtime("SpaceRef")
     default: nil
     }
   }

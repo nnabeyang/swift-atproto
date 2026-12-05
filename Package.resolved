@@ -1,6 +1,15 @@
 {
-  "originHash" : "0c423958e64ea20eb6fb24b04b6777f4805ace9b4b5564718186e8cddcf7fb03",
+  "originHash" : "2338ca1b18dbdfc43dc61c9832dbcfb8d98209de9616048fc68a23a76fc2c561",
   "pins" : [
+    {
+      "identity" : "blake3",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/nnabeyang/BLAKE3.git",
+      "state" : {
+        "revision" : "18742b2d7a8fc32a78275d58e82f12d7792da129",
+        "version" : "1.8.7-swift.1"
+      }
+    },
     {
       "identity" : "cryptoswift",
       "kind" : "remoteSourceControl",

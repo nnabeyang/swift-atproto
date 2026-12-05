@@ -142,11 +142,17 @@ public struct PublicKey {
   /// multicodec code for its curve.
   ///
   /// This is the value a DID document publishes as `publicKeyMultibase`.
+  /// Elliptic-curve points are written in compressed form, as the multikey
+  /// encoding requires. See
+  /// [Cryptography](https://atproto.com/specs/cryptography).
   public var multibaseString: String {
-    BaseEncoding.base58btc.encode(data: varEncode(pref: prefix, body: rawBytes))
+    BaseEncoding.base58btc.encode(data: varEncode(pref: prefix, body: multikeyBytes))
   }
 
   /// The key material, compressed for ``KeyType/secp256k1``.
+  ///
+  /// A ``KeyType/p256`` key is the 64-byte `x` and `y` coordinates, not the
+  /// compressed point that ``multibaseString`` encodes.
   public var rawBytes: Data {
     switch raw {
     case .ed25519(let key):
@@ -155,6 +161,19 @@ public struct PublicKey {
       key.rawRepresentation
     case .secp256k1(let key):
       Data(key.dataRepresentation)
+    }
+  }
+
+  /// The bytes that follow the multicodec prefix in ``multibaseString``.
+  ///
+  /// ``rawBytes`` keeps the P-256 coordinates uncompressed because the JWK
+  /// thumbprint reads `x` and `y` from it, so the compression happens here.
+  private var multikeyBytes: Data {
+    switch raw {
+    case .p256(let key):
+      key.compressedRepresentation
+    case .ed25519, .secp256k1:
+      rawBytes
     }
   }
 
@@ -221,7 +240,8 @@ public struct PublicKey {
   /// multicodec prefix.
   ///
   /// A `secp256k1` key is accepted in either compressed or uncompressed form
-  /// and is normalized to compressed.
+  /// and is normalized to compressed. A P-256 key is accepted as the compressed
+  /// point or as the 64-byte coordinates.
   public static func publicKeyFromMultibaseString(string: String) throws -> PublicKey {
     let data = try Multibase.BaseEncoding.decode(string).data
     let (prefix, raw) = try varDecode(buf: data)
@@ -235,7 +255,12 @@ public struct PublicKey {
       let raw = try Curve25519.Signing.PublicKey(rawRepresentation: raw)
       return PublicKey(type: keyType, raw: .ed25519(raw))
     case .p256:
-      let raw = try P256.Signing.PublicKey(rawRepresentation: raw)
+      // Releases before compressed multikey output wrote the 64-byte
+      // coordinates, so keys encoded by them must still decode.
+      let raw =
+        try raw.count == 64
+        ? P256.Signing.PublicKey(rawRepresentation: raw)
+        : P256.Signing.PublicKey(compressedRepresentation: raw)
       return PublicKey(type: keyType, raw: .p256(raw))
     case .secp256k1:
       let format: P256K.Format = raw.count == P256K.Format.compressed.length ? .compressed : .uncompressed
@@ -306,6 +331,42 @@ extension P256K.Signing.PublicKey {
         throw secp256k1Error.underlyingCryptoError
       }
       return try Self(dataRepresentation: combinedBytes, format: format)
+    }
+  }
+}
+
+extension P256K.Signing.PublicKey {
+  // The uncompressed SEC 1 encoding: a `0x04` prefix followed by the two 32-byte
+  // coordinates. `dataRepresentation` is the compressed form, which carries only
+  // `x` and a parity bit, so the JWK coordinates cannot be read off it directly.
+  //
+  // This re-parses from `dataRepresentation` rather than serializing
+  // `rawRepresentation` directly, matching how `compressed` above works around
+  // the same issue: `secp256k1_pubkey`'s internal layout is documented as
+  // implementation-defined and not portable across libsecp256k1 versions. The
+  // library's own `uncompressedRepresentation` (added in 0.19.0) still copies
+  // `rawRepresentation` directly, so it isn't used here.
+  var uncompressedBytes: Data {
+    get throws {
+      let format = P256K.Format.uncompressed
+      let context = P256K.Context.rawRepresentation
+      var pubKeyLen = format.length
+      var bytes = [UInt8](repeating: 0, count: pubKeyLen)
+      var pubkey = secp256k1_pubkey()
+      let parsed = dataRepresentation.withUnsafeBytes { (rawPtr: UnsafeRawBufferPointer) in
+        secp256k1_ec_pubkey_parse(
+          context,
+          &pubkey,
+          rawPtr.baseAddress!.assumingMemoryBound(to: UInt8.self),
+          dataRepresentation.count
+        )
+      }
+      guard parsed == 1,
+        secp256k1_ec_pubkey_serialize(context, &bytes, &pubKeyLen, &pubkey, format.rawValue) > 0
+      else {
+        throw secp256k1Error.underlyingCryptoError
+      }
+      return Data(bytes)
     }
   }
 }
