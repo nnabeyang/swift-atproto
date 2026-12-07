@@ -9,9 +9,11 @@ public struct AtprotoDatetimeFormatStyle: FormatStyle {
   private static let calendar = ProlepticGregorianCalendar()
 
   public func format(_ value: Date) -> String {
-    let millis = Int((value.timeIntervalSince1970 * 1000).rounded())
+    // Int64, not Int: Int is 32 bits on 32-bit platforms, and milliseconds
+    // since 1970 are already past Int32.max.
+    let millis = Int64((value.timeIntervalSince1970 * 1000).rounded())
     var days = millis / 86_400_000
-    var msOfDay = millis % 86_400_000
+    var msOfDay = Int(millis % 86_400_000)
     if msOfDay < 0 {
       days -= 1
       msOfDay += 86_400_000

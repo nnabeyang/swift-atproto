@@ -25,9 +25,12 @@ struct ProlepticGregorianCalendar {
 
   // Components are returned in UTC; only the fields this package uses are produced.
   func dateComponents(_ components: Set<Calendar.Component>, from date: Date) -> DateComponents {
-    let total = Int(date.timeIntervalSince1970.rounded(.down))
-    let days = Self.floorDivide(total, 86_400)
-    let secondOfDay = total - days * 86_400
+    // Int64, not Int: Int is 32 bits on 32-bit platforms, and seconds since
+    // 1970 leave Int32 in 2038 (and before 1902). The day count and the second
+    // of the day fit in any Int.
+    let total = Int64(date.timeIntervalSince1970.rounded(.down))
+    let days = Int(Self.floorDivide(total, 86_400))
+    let secondOfDay = Int(total - Int64(days) * 86_400)
     let (year, month, day) = Self.yearMonthDay(fromJulianDay: days + Self.julianDayAtUnixEpoch)
     var result = DateComponents()
     if components.contains(.year) { result.year = year }
@@ -55,6 +58,10 @@ struct ProlepticGregorianCalendar {
   }
 
   private static func floorDivide(_ a: Int, _ b: Int) -> Int {
+    a >= 0 ? a / b : -((-a + b - 1) / b)
+  }
+
+  private static func floorDivide(_ a: Int64, _ b: Int64) -> Int64 {
     a >= 0 ? a / b : -((-a + b - 1) / b)
   }
 
