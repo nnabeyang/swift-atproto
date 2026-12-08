@@ -57,70 +57,33 @@ swift package plugin \
 ```
 
 
-Sample configuration file is as follows. You can specify whether to generate client code, server code, or both using the `generate` field (defaults to `["client"]`). Use `accessModifier` to generate `internal`, `package`, or `public` declarations; it defaults to `public`.
-
-The same `.atproto.json` schema serves both the `ATProtoGenerator` build tool plugin and the `Generate Source Code` command plugin, but the `module` field behaves differently:
-
-- **Build tool plugin (`ATProtoGenerator`)** writes the generated sources into SwiftPM's plugin work directory. `module` is ignored.
-- **Command plugin (`Generate Source Code`)** uses `module` to choose where the generated sources are written in your source tree (e.g. `Sources/Lexicon`).
-
-#### Build plugin sample (no `module`)
+The plugins read `.atproto.json`. This one generates client code for one
+method from the Bluesky repository into `Sources/Lexicon`:
 
 ```json
 {
-  "generate": ["client", "server"],
+  "generate": ["client"],
+  "module": "Sources/Lexicon",
   "dependencies": [
     {
       "location": "https://github.com/bluesky-social/atproto.git",
       "lexicons": [
         {
-          "path": "lexicons/app/bsky",
-          "nsIds": [
-            "app.bsky.actor.defs",
-            "app.bsky.embed.defs",
-            "app.bsky.embed.external",
-            "app.bsky.embed.images",
-            "app.bsky.embed.record",
-            "app.bsky.embed.recordWithMedia",
-            "app.bsky.embed.video",
-            "app.bsky.feed.defs",
-            "app.bsky.feed.getPosts",
-            "app.bsky.graph.defs",
-            "app.bsky.feed.threadgate",
-            "app.bsky.labeler.defs",
-            "app.bsky.richtext.facet",
-            "app.bsky.feed.postgate",
-            "app.bsky.notification.defs"
-          ]
-        },
-        {
           "path": "lexicons/com/atproto",
-          "nsIds": [
-            "com.atproto.label.defs",
-            "com.atproto.moderation.defs",
-            "com.atproto.repo.strongRef"
-          ]
+          "nsIds": ["com.atproto.identity.resolveHandle"]
         }
       ],
-      "state": {
-        "tag": "@atproto/api@0.19.3"
-      }
+      "state": { "tag": "@atproto/api@0.19.3" }
     }
   ]
 }
 ```
 
-#### Command plugin sample (with `module`)
-
-Add `"module": "Sources/Lexicon"` (or the path of your choice) to the same JSON above when invoking `Generate Source Code`:
-
-```json
-{
-  "generate": ["client", "server"],
-  "dependencies": [ ... ],
-  "module": "Sources/Lexicon"
-}
-```
+[The configuration file](https://swiftpackageindex.com/nnabeyang/swift-atproto/main/documentation/swift-atproto/configurationfile)
+describes every key, Git and local dependencies, and the `generate` options.
+[Fetching Lexicon files](https://swiftpackageindex.com/nnabeyang/swift-atproto/main/documentation/swift-atproto/fetchinglexicons)
+describes the `.lexicons` cache, the `swift-atproto-fetch` plugin, and the
+`ATProtoGenerator` build tool plugin.
 
 ## Documentation
 
@@ -135,7 +98,8 @@ Package Index:
 - [ATProtoSync](https://swiftpackageindex.com/nnabeyang/swift-atproto/main/documentation/atprotosync)
   — signed Permissioned Data repository commit and LtHash verification.
 - [swift-atproto](https://swiftpackageindex.com/nnabeyang/swift-atproto/main/documentation/swift_atproto)
-  — the code generation executable the package plugins invoke.
+  — the code generation executable the package plugins invoke, and the
+  `.atproto.json` configuration it reads.
 
 Each target's articles and landing page live in its `Documentation.docc`
 catalog (for example `Sources/SwiftAtproto/Documentation.docc`), and the target
