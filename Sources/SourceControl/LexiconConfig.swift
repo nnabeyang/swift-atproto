@@ -80,10 +80,11 @@ public struct LexiconDependency: Codable, Sendable {
     /// onto `.lexicons/lexicons/`, and copies (or symlinks, for local deps)
     /// the file there. No transformation of `path` beyond this is performed.
     public let path: String
-    /// Optional allowlist. When present, only the listed NSIDs are installed
-    /// (each expected to live at `<path>/<nsid-as-path>.json` in the source).
-    /// When absent, every `.json` file under `<path>` is discovered
-    /// recursively and installed based on its own `id`.
+    /// Optional allowlist. When present, only the listed NSIDs are installed,
+    /// each found by the `id` declared inside a `.json` file anywhere under
+    /// `<path>`; a listed NSID that no file declares is an error. When absent,
+    /// every `.json` file under `<path>` is discovered recursively and
+    /// installed based on its own `id`.
     public let nsIds: [NSID]?
 
     public init(path: String, nsIds: [NSID]? = nil) {

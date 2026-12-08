@@ -85,7 +85,14 @@ configuration and regenerate rather than editing them.
 
 ## Configuration
 
-See the project README for the `.atproto.json` schema. The field that differs
-between entry points is `module`: the command plugin uses it to choose a
-destination inside your source tree, while the build tool plugin ignores it and
-writes into SwiftPM's plugin work directory.
+<doc:ConfigurationFile> describes every key of `.atproto.json` and the kinds of
+dependency it can name. <doc:FetchingLexicons> describes the cache the command
+fetches into, when it fetches again, and how each plugin finds the
+configuration.
+
+## Topics
+
+### Configuration
+
+- <doc:ConfigurationFile>
+- <doc:FetchingLexicons>
