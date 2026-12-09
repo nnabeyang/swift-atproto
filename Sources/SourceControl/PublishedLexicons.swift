@@ -23,22 +23,38 @@ public protocol PublishedLexiconResolver: Sendable {
 }
 
 /// Resolves published Lexicons through the `_lexicon` TXT records of their
-/// authorities.
+/// authorities, as described in
+/// https://atproto.com/specs/lexicon#lexicon-publication-and-resolution.
 public struct DNSLexiconResolver: PublishedLexiconResolver {
-  public init() {}
+  private let lookup: any TXTRecordLookup
+  private let http: any HTTPGetting
+
+  public init() {
+    self.init(lookup: SystemTXTRecordLookup(), http: URLSessionHTTPGetting())
+  }
+
+  init(lookup: any TXTRecordLookup, http: any HTTPGetting) {
+    self.lookup = lookup
+    self.http = http
+  }
 
   public func lexicons(selectedBy selector: PublishedLexiconSelector) async throws -> [PublishedLexicon] {
-    throw PublishedLexiconError.unsupported(selector: selector.rawValue)
-  }
-}
-
-public enum PublishedLexiconError: Error, CustomStringConvertible, Equatable {
-  case unsupported(selector: String)
-
-  public var description: String {
-    switch self {
-    case .unsupported(let selector):
-      "Cannot fetch \"\(selector)\": resolving published Lexicons is not supported yet."
+    let did = try await resolveLexiconAuthority(selector.authority, lookup: lookup)
+    let documentURL = try didDocumentURL(for: did)
+    let (document, status) = try await http.get(documentURL)
+    guard status == 200 else {
+      throw PublishedLexiconFetchError.requestFailed(url: documentURL.absoluteString, status: status)
+    }
+    let fetcher = LexiconRecordFetcher(http: http, pds: try pdsEndpoint(fromDIDDocument: document, did: did), did: did)
+    switch selector {
+    case .nsid(let nsid):
+      return [try await fetcher.record(nsid: nsid).lexicon()]
+    case .group(let authority):
+      let records = lexiconRecords(try await fetcher.allRecords(), inGroup: authority)
+      guard !records.isEmpty else {
+        throw PublishedLexiconFetchError.noRecords(group: authority, did: did)
+      }
+      return try records.map { try $0.lexicon() }
     }
   }
 }
