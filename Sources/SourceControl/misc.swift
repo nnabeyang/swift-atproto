@@ -35,10 +35,12 @@ public func lockFileURL(packageRootURL: URL) -> URL {
 
 // Where a lexicon dependency's files come from. Remote dependencies are
 // cloned into `.lexicons/checkouts/`; local dependencies (`file://`) skip
-// git entirely and are read directly from disk.
-enum LexiconSource {
-  case remote(checkoutURL: URL)
-  case local(directoryURL: URL)
+// git entirely and are read directly from disk; published ones are fetched
+// from their authors' repositories.
+enum PreparedDependency {
+  case remote(SourceLexiconDependency, checkoutURL: URL)
+  case local(SourceLexiconDependency, directoryURL: URL)
+  case published(PublishedLexiconDependency)
 }
 
 // Case-insensitive `file://` check, kept in sync with `RepositoryLocation.parse`
@@ -51,6 +53,7 @@ func isLocalDependency(_ location: URL) -> Bool {
 public enum LexiconConfigError: Error, CustomStringConvertible, Equatable {
   case unsafeLexiconSubpath(field: String, value: String)
   case missingNSID(nsId: String, path: String)
+  case duplicatePublishedNSID(nsId: String)
 
   public var description: String {
     switch self {
@@ -60,6 +63,9 @@ public enum LexiconConfigError: Error, CustomStringConvertible, Equatable {
     case .missingNSID(let nsId, let path):
       return
         "NSID \"\(nsId)\" listed in `nsIds` was not found under `path: \"\(path)\"` — no lexicon JSON declares this `id`."
+    case .duplicatePublishedNSID(let nsId):
+      return
+        "NSID \"\(nsId)\" comes from a published dependency and from another dependency; take it from only one."
     }
   }
 }
@@ -166,7 +172,11 @@ func redactedRemoteOrigin(from url: URL) -> String {
   return components.string ?? url.absoluteString
 }
 
-public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig {
+public func main(
+  configurationURL: URL,
+  outdir: String?,
+  publishedResolver: any PublishedLexiconResolver = DNSLexiconResolver()
+) async throws -> LexiconConfig {
   let data = try Data(contentsOf: configurationURL)
   let originHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   let config = try JSONDecoder().decode(LexiconConfig.self, from: data, configuration: outdir)
@@ -180,10 +190,16 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
   // run the legacy-layout migration up front, before the originHash fast-path.
   // Otherwise an unchanged configuration would let stale `<checkoutDir>/<repo>`
   // directories live on indefinitely after this upgrade.
-  let preparedDependencies: [(LexiconDependency, LexiconSource)] = try config.dependencies.map {
-    dependency in
+  let preparedDependencies: [PreparedDependency] = try config.dependencies.map { entry in
+    let dependency: SourceLexiconDependency
+    switch entry {
+    case .published(let published):
+      return .published(published)
+    case .source(let source):
+      dependency = source
+    }
     if isLocalDependency(dependency.location) {
-      return (dependency, .local(directoryURL: URL(fileURLWithPath: dependency.location.path)))
+      return .local(dependency, directoryURL: URL(fileURLWithPath: dependency.location.path))
     }
     let location = try RepositoryLocation.parse(from: dependency.location)
     let destURL = checkoutDirectory.appending(path: location.segments.joined(separator: "/"))
@@ -191,7 +207,7 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
       legacyURL: checkoutDirectory.appending(component: location.segments.last!),
       newURL: destURL,
       remoteURL: dependency.location)
-    return (dependency, .remote(checkoutURL: destURL))
+    return .remote(dependency, checkoutURL: destURL)
   }
 
   // Local dependencies are mutable — the user can edit the source tree
@@ -199,8 +215,8 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
   // lockfile that still treats them as remote. Skip the originHash fast-path
   // whenever any dep is local so the install loop always re-runs and
   // rewrites `revision = "local"`.
-  let hasLocalDependency = preparedDependencies.contains { _, source in
-    if case .local = source { return true }
+  let hasLocalDependency = preparedDependencies.contains { prepared in
+    if case .local = prepared { return true }
     return false
   }
   let lexiconsIsExisting = FileManager.default.fileExists(atPath: lexiconsDirectory.path())
@@ -216,16 +232,40 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
   }
   try FileManager.default.createDirectory(at: lexiconsDirectory, withIntermediateDirectories: true)
   var resolvedDendencies = [ResolvedLexiconDependency]()
-  for (dependency, source) in preparedDependencies {
+  // Two source dependencies providing the same NSID keep the first one's file,
+  // as before. A published dependency colliding with anything is an error,
+  // since its files are written rather than linked or copied and the command
+  // could not tell which one was meant.
+  var installedNSIDs = Set<String>()
+  var publishedNSIDs = Set<String>()
+  for prepared in preparedDependencies {
+    let dependency: SourceLexiconDependency
     let srcRootURL: URL
     let revision: String
-    switch source {
-    case .local(let directoryURL):
+    switch prepared {
+    case .published(let published):
+      for selector in published.nsIds {
+        for lexicon in try await publishedResolver.lexicons(selectedBy: selector) {
+          guard !installedNSIDs.contains(lexicon.nsid) else {
+            throw LexiconConfigError.duplicatePublishedNSID(nsId: lexicon.nsid)
+          }
+          installedNSIDs.insert(lexicon.nsid)
+          publishedNSIDs.insert(lexicon.nsid)
+          let dest = NSID(rawValue: lexicon.nsid).url(from: lexiconsDirectory)
+          try ensureParentDirectoryExists(for: dest)
+          try lexicon.json.write(to: dest)
+        }
+      }
+      resolvedDendencies.append(.published(published))
+      continue
+    case .local(let source, let directoryURL):
+      dependency = source
       // Local dependencies skip clone/fetch and ignore `dependency.state`; the
       // lockfile records a sentinel revision so the schema stays valid.
       srcRootURL = directoryURL
       revision = "local"
-    case .remote(let destURL):
+    case .remote(let source, let destURL):
+      dependency = source
       let clone: GitRepository
       if !GitRepositoryProvider.workingCopyExists(at: destURL.path()) {
         try FileManager.default.createDirectory(
@@ -248,13 +288,15 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
       }
       srcRootURL = destURL
     }
-    resolvedDendencies.append(.init(config: dependency, revision: revision))
+    resolvedDendencies.append(.source(.init(config: dependency, revision: revision)))
 
     // For local dependencies install lexicons as symlinks so edits to the
     // source files are visible to the next codegen pass without re-running
     // fetch; for remote ones the checkout is the only stable copy so we copy.
     let install: (URL, URL) throws -> Void
-    switch source {
+    switch prepared {
+    case .published:
+      preconditionFailure("published dependencies are installed above")
     case .local:
       install = { src, dst in
         if FileManager.default.fileExists(atPath: dst.path()) { return }
@@ -303,6 +345,10 @@ public func main(configurationURL: URL, outdir: String?) throws -> LexiconConfig
         selected = idIndex.keys.sorted().map { id in (NSID(rawValue: id), idIndex[id]!) }
       }
       for (nsId, srcURL) in selected {
+        guard !publishedNSIDs.contains(nsId.rawValue) else {
+          throw LexiconConfigError.duplicatePublishedNSID(nsId: nsId.rawValue)
+        }
+        installedNSIDs.insert(nsId.rawValue)
         let dest = nsId.url(from: lexiconsDirectory)
         try ensureParentDirectoryExists(for: dest)
         try install(srcURL, dest)

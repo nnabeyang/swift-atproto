@@ -66,9 +66,11 @@ generator, so do not keep your own code in a file of that name there.
 
 ## Dependencies
 
-A dependency names where its files come from (`location`), which files to take
-(`lexicons`), and which version of the source to use (`state`). All three keys
-are required.
+There are two kinds of dependency. A source dependency names where its files
+come from (`location`), which files to take (`lexicons`), and which version of
+the source to use (`state`); all three keys are required. A published
+dependency names Lexicons that are resolved through DNS, as described in
+<doc:ConfigurationFile#Published-Lexicons>.
 
 ### Git repositories
 
@@ -135,6 +137,66 @@ Files are identified by the `id` inside them, not by where they sit, so a file
 can live anywhere under `path`. A JSON file with no `id` is skipped with a
 warning. An NSID listed in `nsIds` that no file under `path` declares is an
 error.
+
+### Published Lexicons
+
+A Lexicon can be published as a `com.atproto.lexicon.schema` record in its
+author's repository rather than in a source repository. A dependency with
+`"resolve": "dns"` takes Lexicons from those records, following [Lexicon
+Publication and Resolution](https://atproto.com/specs/lexicon#lexicon-publication-and-resolution).
+
+```json
+{
+  "resolve": "dns",
+  "nsIds": ["dev.gitosphere.*", "dev.gitosphere.repository.*"]
+}
+```
+
+- term `resolve` (required): `"dns"`. It marks the dependency as published, so
+  `location`, `lexicons`, and `state` are not used.
+
+- term `nsIds` (required): What to take, as a non-empty array. Each entry is
+  either a full NSID or a group: an NSID authority followed by `.*`.
+
+For each entry, the command looks up the TXT record at `_lexicon.` followed by
+the entry's authority with its segments reversed, and reads the DID from its
+`did=` value. `dev.gitosphere.repository.*` and
+`dev.gitosphere.repository.issue` both look up
+`_lexicon.repository.gitosphere.dev`. The command then finds the DID's PDS from
+its DID document, for `did:plc` and `did:web` DIDs, and reads the records from
+that PDS:
+
+- A full NSID takes the one record whose record key is that NSID. A missing
+  record is an error.
+
+- A group takes every record whose NSID has exactly that authority, so
+  `dev.gitosphere.*` takes `dev.gitosphere.<name>` records but not
+  `dev.gitosphere.repository.<name>` ones. Each level of a namespace can resolve to a
+  different DID, so list every group you need. A group with no records is an
+  error.
+
+Lexicons that a fetched one refers to through `ref` are not fetched along with
+it. Add their NSIDs or groups as well.
+
+An NSID that a published dependency takes must not also come from another
+dependency. That is an error, because the command could not tell which file is
+meant. To take the published part of a namespace from its records and the rest
+from a source, list the source's NSIDs in its `nsIds`, so that the
+configuration shows where each Lexicon comes from.
+
+#### Versions of published Lexicons
+
+A record has no history the command can ask for: the PDS serves only the
+current version, so a published dependency always takes the newest one. To keep
+a version, generate with the `Generate Source Code` command plugin and commit
+the generated sources. A later difference in them, with the same swift-atproto
+version, shows that a published Lexicon changed. With the `ATProtoGenerator`
+build tool plugin nothing keeps the version, so a fetch from a clean checkout,
+such as in CI, generates from whatever is published at that moment.
+
+The command does not keep a copy of the records outside its cache. Published
+Lexicons carry no license, so leave `.lexicons` out of version control for them
+as well.
 
 ### Removed keys
 

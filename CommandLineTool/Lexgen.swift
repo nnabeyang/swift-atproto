@@ -38,7 +38,7 @@ struct Lexgen: AsyncParsableCommand {
     #if os(macOS) || os(Linux)
       let configurationURL = URL(filePath: configuration)
       let rootURL = configurationURL.deletingLastPathComponent()
-      let config = try SourceControl.main(configurationURL: configurationURL, outdir: outdir)
+      let config = try await SourceControl.main(configurationURL: configurationURL, outdir: outdir)
       guard !fetchOnly else { return }
       let outdirURL = outdir.map { URL(filePath: $0) } ?? rootURL.appending(component: config.module)
       try await SwiftAtprotoLex.main(

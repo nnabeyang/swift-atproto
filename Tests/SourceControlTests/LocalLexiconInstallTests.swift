@@ -23,7 +23,7 @@
 
     // Tests ------------------------------------------------------------------
 
-    @Test func localFileSchemeInstallsSymlinksPerFile() throws {
+    @Test func localFileSchemeInstallsSymlinksPerFile() async throws {
       // Without an nsIds allowlist the installer walks `<path>` recursively,
       // reads each JSON's `id`, and symlinks the individual file to its
       // canonical `<lexiconsDirectory>/<id-as-path>.json` location — file-level
@@ -51,7 +51,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installed = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/post.json")
       let attrs = try FileManager.default.attributesOfItem(atPath: installed.path)
@@ -61,7 +61,7 @@
       #expect(FileManager.default.fileExists(atPath: installed.path))
     }
 
-    @Test func destinationDerivedFromIdIgnoresSourceLayout() throws {
+    @Test func destinationDerivedFromIdIgnoresSourceLayout() async throws {
       // A lexicon can live at any path on disk and still install to its
       // canonical NSID location — this locks in the "install layout is derived
       // from the JSON `id`, not the file system" contract.
@@ -87,7 +87,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installed = project.appendingPathComponent(".lexicons/lexicons/com/example/repo/strongRef.json")
       #expect(FileManager.default.fileExists(atPath: installed.path))
@@ -96,7 +96,7 @@
       #expect(!FileManager.default.fileExists(atPath: shadow.path))
     }
 
-    @Test func nsIdsAllowlistInstallsListedFilesOnly() throws {
+    @Test func nsIdsAllowlistInstallsListedFilesOnly() async throws {
       // With `nsIds`, only the listed NSIDs are installed. Each JSON under
       // `<path>` is indexed by its declared `id`, so `path` can point at
       // either the lexicon root or an authority-scoped sub-directory — both
@@ -125,7 +125,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installedPost = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/post.json")
       let installedLike = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/like.json")
@@ -133,7 +133,7 @@
       #expect(!FileManager.default.fileExists(atPath: installedLike.path))
     }
 
-    @Test func nsIdsAllowlistWorksWithAuthorityScopedPath() throws {
+    @Test func nsIdsAllowlistWorksWithAuthorityScopedPath() async throws {
       // A `path` pointing at an authority-scoped sub-directory (as pre-existing
       // `.atproto.json` files often do) must resolve NSIDs by looking inside
       // that sub-directory, so `path: "lexicons/com/example"` combined with
@@ -162,13 +162,13 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installed = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/post.json")
       #expect(FileManager.default.fileExists(atPath: installed.path))
     }
 
-    @Test func nsIdsAllowlistErrorsWhenEntryHasNoMatchingFile() throws {
+    @Test func nsIdsAllowlistErrorsWhenEntryHasNoMatchingFile() async throws {
       // A typo or missing lexicon in `nsIds` should surface a
       // `LexiconConfigError.missingNSID`, not the low-level "file couldn't be
       // opened" NSError the old path-join installer used to raise.
@@ -195,12 +195,12 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      #expect(throws: LexiconConfigError.missingNSID(nsId: "com.example.feed.doesNotExist", path: "lexicons")) {
-        _ = try main(configurationURL: configURL, outdir: nil)
+      await #expect(throws: LexiconConfigError.missingNSID(nsId: "com.example.feed.doesNotExist", path: "lexicons")) {
+        _ = try await main(configurationURL: configURL, outdir: nil)
       }
     }
 
-    @Test func legacyPrefixFieldIsAcceptedAndIgnored() throws {
+    @Test func legacyPrefixFieldIsAcceptedAndIgnored() async throws {
       // `.atproto.json` from before the `prefix` removal must continue to
       // parse. The value is discarded; install destinations still come from
       // each JSON's `id`.
@@ -224,7 +224,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       // Install continues to derive dest from the JSON `id` — the legacy
       // `prefix: "com.example"` field is silently ignored by the decoder.
@@ -232,7 +232,7 @@
       #expect(FileManager.default.fileExists(atPath: installed.path))
     }
 
-    @Test func rejectsLexiconPathWithParentTraversal() throws {
+    @Test func rejectsLexiconPathWithParentTraversal() async throws {
       let root = try Self.makeTempRoot()
       defer { try? FileManager.default.removeItem(at: root) }
       let project = root.appendingPathComponent("proj", isDirectory: true)
@@ -255,14 +255,14 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      #expect(throws: (any Error).self) {
-        _ = try main(configurationURL: configURL, outdir: nil)
+      await #expect(throws: (any Error).self) {
+        _ = try await main(configurationURL: configURL, outdir: nil)
       }
       let installed = project.appendingPathComponent(".lexicons/lexicons/secret.json")
       #expect(!FileManager.default.fileExists(atPath: installed.path))
     }
 
-    @Test func rejectsAbsoluteLexiconPath() throws {
+    @Test func rejectsAbsoluteLexiconPath() async throws {
       // Ensure an absolute `/etc` path can't slip through when URL append
       // silently strips the leading slash. `validatedLexiconSubpath` should
       // reject it up front.
@@ -286,14 +286,14 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      #expect(throws: (any Error).self) {
-        _ = try main(configurationURL: configURL, outdir: nil)
+      await #expect(throws: (any Error).self) {
+        _ = try await main(configurationURL: configURL, outdir: nil)
       }
       let leaked = project.appendingPathComponent(".lexicons/lexicons/secret.json")
       #expect(!FileManager.default.fileExists(atPath: leaked.path))
     }
 
-    @Test func staleLockfileIsRefreshedForLocalDependency() throws {
+    @Test func staleLockfileIsRefreshedForLocalDependency() async throws {
       // Simulates the upgrade path where an older swift-atproto wrote a lockfile
       // with `revision = <user-supplied-sha>` for a file:// dep (because file://
       // was treated as remote), then the user upgrades to the version with
@@ -341,14 +341,17 @@
         at: project.appendingPathComponent(".lexicons/lexicons", isDirectory: true),
         withIntermediateDirectories: true)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let refreshed = try LexiconsStore.load(from: lockfileURL)
-      let localDep = refreshed.dependencies.first { $0.location.scheme?.lowercased() == "file" }
+      let localDep = refreshed.dependencies.lazy.compactMap { dependency -> ResolvedSourceLexiconDependency? in
+        guard case .source(let source) = dependency else { return nil }
+        return source
+      }.first { $0.location.scheme?.lowercased() == "file" }
       #expect(localDep?.state.revision == "local")
     }
 
-    @Test func uppercaseFileSchemeIsTreatedAsLocal() throws {
+    @Test func uppercaseFileSchemeIsTreatedAsLocal() async throws {
       // Mirrors `localFileSchemeInstallsSymlinksPerFile` but with a `FILE://`
       // scheme to pin the case-insensitive contract between misc.swift and
       // RepositoryLocation.parse (which already lowercases).
@@ -372,7 +375,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installed = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/post.json")
       let attrs = try FileManager.default.attributesOfItem(atPath: installed.path)
@@ -381,7 +384,7 @@
 
     // MARK: - Reading the declared NSID
 
-    @Test func readsTheDeclaredNSID() throws {
+    @Test func readsTheDeclaredNSID() async throws {
       let root = try Self.makeTempRoot()
       defer { try? FileManager.default.removeItem(at: root) }
       let lexFile = root.appendingPathComponent("post.json")
@@ -411,7 +414,7 @@
       }
     }
 
-    @Test func skipsUnreadableJSONWithoutFailingTheInstall() throws {
+    @Test func skipsUnreadableJSONWithoutFailingTheInstall() async throws {
       // `path` is walked for every `*.json`, so a file that is not a lexicon can
       // sit alongside the ones that are. It gets skipped with a warning and the
       // rest still install.
@@ -437,7 +440,7 @@
         """
       try body.write(to: configURL, atomically: true, encoding: .utf8)
 
-      _ = try main(configurationURL: configURL, outdir: nil)
+      _ = try await main(configurationURL: configURL, outdir: nil)
 
       let installed = project.appendingPathComponent(".lexicons/lexicons/com/example/feed/post.json")
       #expect(FileManager.default.fileExists(atPath: installed.path))
