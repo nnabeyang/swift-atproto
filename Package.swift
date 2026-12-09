@@ -89,8 +89,13 @@ let package = Package(
     .target(
       name: "SourceControl",
       dependencies: [
-        .product(name: "Crypto", package: "swift-crypto")
+        .product(name: "Crypto", package: "swift-crypto"),
+        .target(name: "CResolv", condition: .when(platforms: [.linux])),
       ]
+    ),
+    .target(
+      name: "CResolv",
+      linkerSettings: [.linkedLibrary("resolv", .when(platforms: [.linux]))]
     ),
     .executableTarget(
       name: "swift-atproto",
