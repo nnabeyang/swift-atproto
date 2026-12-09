@@ -70,10 +70,12 @@
     }
 
     @Test func txtRecordJoinsItsCharacterStrings() throws {
-      let rdata: [UInt8] = [4] + Array("did=".utf8) + [8] + Array("did:plc:".utf8) + [2] + Array("ab".utf8)
+      let rdata = Self.characterString("did=") + Self.characterString("did:plc:") + Self.characterString("ab")
       #expect(try txtRecordValue(rdata: rdata) == "did=did:plc:ab")
+      // The length byte claims more bytes than follow it.
+      let truncated: [UInt8] = [5, 0x64, 0x69, 0x64]
       #expect(throws: DNSMessageError.truncated) {
-        try txtRecordValue(rdata: [5] + Array("did".utf8))
+        try txtRecordValue(rdata: truncated)
       }
     }
 
@@ -82,8 +84,9 @@
       // whose names are pointers back to the question.
       let question = Self.encodeName("_lexicon.example.dev") + [0, 16, 0, 1]
       let cname = [0xC0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2, 0xC0, 12] as [UInt8]
-      let value = Array("did=did:plc:aaaa".utf8)
-      let txt = [0xC0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, UInt8(value.count + 1), UInt8(value.count)] + value
+      let rdata = Self.characterString("did=did:plc:aaaa")
+      let txtFields: [UInt8] = [0xC0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, UInt8(rdata.count)]
+      let txt = txtFields + rdata
       let header: [UInt8] = [0x12, 0x34, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0]
       let message = header + question + cname + txt
 
@@ -93,8 +96,22 @@
       }
     }
 
+    // Spelled out step by step: Swift 6.1 cannot type-check long chains of
+    // array literals and `+` in reasonable time.
+    private static func characterString(_ value: String) -> [UInt8] {
+      let bytes = Array(value.utf8)
+      var result: [UInt8] = [UInt8(bytes.count)]
+      result.append(contentsOf: bytes)
+      return result
+    }
+
     private static func encodeName(_ name: String) -> [UInt8] {
-      name.split(separator: ".").flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0]
+      var result = [UInt8]()
+      for label in name.split(separator: ".") {
+        result.append(contentsOf: characterString(String(label)))
+      }
+      result.append(0)
+      return result
     }
   }
 
