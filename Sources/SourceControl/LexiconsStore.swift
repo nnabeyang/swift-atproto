@@ -27,17 +27,50 @@ public struct LexiconsStore: Codable {
   }
 }
 
-public struct ResolvedLexiconDependency: Codable {
+/// One dependency as the last fetch resolved it.
+///
+/// A published dependency is recorded as written in the configuration. Its DID
+/// and the CIDs of its records are left out: the PDS serves only the current
+/// version of a record, so they could not be used to fetch that version again.
+public enum ResolvedLexiconDependency: Codable {
+  case source(ResolvedSourceLexiconDependency)
+  case published(PublishedLexiconDependency)
+
+  private enum CodingKeys: String, CodingKey {
+    case resolve
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    if container.contains(.resolve) {
+      self = try .published(PublishedLexiconDependency(from: decoder))
+    } else {
+      self = try .source(ResolvedSourceLexiconDependency(from: decoder))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .source(let dependency):
+      try dependency.encode(to: encoder)
+    case .published(let dependency):
+      try dependency.encode(to: encoder)
+    }
+  }
+}
+
+/// A source dependency with the commit its `state` resolved to.
+public struct ResolvedSourceLexiconDependency: Codable {
   public struct SourceState: Codable {
     public let tag: String?
     public let revision: String
   }
 
   public let location: URL
-  public let lexicons: [LexiconDependency.Lexicon]
+  public let lexicons: [SourceLexiconDependency.Lexicon]
   public let state: SourceState
 
-  public init(config: LexiconDependency, revision: String) {
+  public init(config: SourceLexiconDependency, revision: String) {
     location = config.location
     lexicons = config.lexicons
     state = SourceState(tag: config.state.tag, revision: revision)
