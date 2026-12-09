@@ -18,11 +18,14 @@ The command writes these next to `.atproto.json`:
   so that a later fetch only downloads what changed.
 
 - term `.lexicons/lexicons/`: The Lexicon files generation reads, installed at
-  the path given by each file's `id`.
+  the path given by each file's `id`. Records of published dependencies are
+  written here too, as Lexicon files.
 
 - term `.atproto-lock.json`: A record of the last fetch: a hash of the
-  configuration, the generator version, and the commit each dependency resolved
-  to.
+  configuration, the generator version, and the commit each source dependency
+  resolved to. A published dependency is recorded as written in the
+  configuration, without the DID or the version of its records, since neither
+  could be used to fetch that version again.
 
 `.lexicons` is a cache that the command can rebuild from the configuration, so
 leave it out of version control. Do not put files into `.lexicons/lexicons`
@@ -44,7 +47,15 @@ Any change to the configuration file, even to whitespace, causes a fetch.
 The lock file is not read back to pin versions. A tag or revision is resolved
 again on every fetch, so the configuration's `state` is what selects a version.
 To fetch again with an unchanged configuration, for example after a tag was
-moved, delete `.lexicons`.
+moved or a published Lexicon was updated, delete `.lexicons`.
+
+### Fetching published Lexicons
+
+A published dependency is fetched in the same step as the others, and only when
+the command fetches. Its DNS lookups go through the system resolver, and the DID
+document and the records are fetched over HTTPS, so the plugins need no
+permission beyond the one Git dependencies need. A `did:plc` DID is resolved
+through `plc.directory`.
 
 ## Plugins
 
@@ -108,6 +119,9 @@ the package root otherwise. Keep in mind:
   whose cache is rebuilt on every run. Use the command plugin for those.
 - It reruns when the configuration file changes, not when a Lexicon file does.
   Fetch again after changing a dependency's files.
+- It does not keep the version of a published dependency. A fetch from a clean
+  checkout takes whatever is published at that moment. To keep a version, use
+  the command plugin and commit the generated sources.
 
 ## See Also
 
